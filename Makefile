@@ -22,7 +22,7 @@ DATA_DIR := $(PWD)/../S2M-Test/data
 POSES_DIR := $(PWD)/../S2M-Test/poses
 OUTPUT_DIR := $(PWD)/../S2M-Test/results
 DATA_CSV := $(DATA_DIR)/signs.csv
-CONFIG_FILE := $(OUTPUT_DIR)/s2m_config.yaml
+CONFIG_FILE := $(OUTPUT_DIR)/s2m_config_test.yaml
 endif
 
 # Model settings
@@ -118,6 +118,10 @@ train:
 
 $(OUTPUT_DIR)/s2m_config.yaml: signwriting_transcription/config.yaml
 	mkdir -p "$(OUTPUT_DIR)"
+    cp "$<" "$@"
+
+$(OUTPUT_DIR)/s2m_config_test.yaml: signwriting_transcription/config.yaml
+	mkdir -p "$(OUTPUT_DIR)"
 	sed \
 	  -e 's/auto_find_batch_size: True/auto_find_batch_size: False/' \
 	  -e 's/per_device_train_batch_size: .*/per_device_train_batch_size: 4/' \
@@ -134,12 +138,12 @@ $(OUTPUT_DIR)/s2m_config.yaml: signwriting_transcription/config.yaml
 	  -e 's/num_train_epochs: .*/num_train_epochs: 100/' \
 	  -e 's/do_eval: True/do_eval: False/' \
 	  -e 's/eval_on_start: True/eval_on_start: False/' \
-	  "signwriting_transcription/config.yaml" > "$@"
+	  "$<" > "$@"
 
 s2m: $(OUTPUT_DIR)/s2m_config.yaml
 	wandb offline
 
-s2m-test: $(OUTPUT_DIR)/s2m_config.yaml
+s2m-test: $(OUTPUT_DIR)/s2m_config_test.yaml
 	wandb offline
 
 # Docker commands (platform-agnostic)
