@@ -14,7 +14,6 @@ DATA_DIR := $(PWD)/../S2M/data
 POSES_DIR := $(PWD)/../S2M/poses
 OUTPUT_DIR := $(PWD)/../S2M/results
 DATA_CSV := $(DATA_DIR)/signs.csv
-CONFIG_FILE := $(OUTPUT_DIR)/s2m_config.yaml
 endif
 
 # Model settings
@@ -79,7 +78,7 @@ $(OUTPUT_DIR)/config.yaml: $(CONFIG_FILE)
 	  -e 's|new_vocabulary: ".*"|new_vocabulary: "$(DATA_DIR)/data.tokens.txt"|' \
 	  -e 's|output_dir: ".*"|output_dir: "$(OUTPUT_DIR)"|' \
 	  -e 's|logging_dir: ".*"|logging_dir: "$(OUTPUT_DIR)/logs"|' \
-  		"$(CONFIG_FILE)" > "$@"
+  	  "$<" > "$@"
 
 ## Prepare model, tokenizer, processor using multimodalhugs
 prepare: $(OUTPUT_DIR)/config.yaml $(TRANSFORM_STAMP)
@@ -108,18 +107,7 @@ train:
 	  --config_path "$(OUTPUT_DIR)/config.yaml" \
 	  --output_dir "$(OUTPUT_DIR)"
 
-$(OUTPUT_DIR)/s2m_config.yaml: signwriting_transcription/config.yaml
-	mkdir -p "$(OUTPUT_DIR)"
-	sed \
-	  -e 's|train_metadata_file: ".*"|train_metadata_file: "$(DATA_DIR)/data.train.tsv"|' \
-	  -e 's|validation_metadata_file: ".*"|validation_metadata_file: "$(DATA_DIR)/data.dev.tsv"|' \
-	  -e 's|test_metadata_file: ".*"|test_metadata_file: "$(DATA_DIR)/data.test.tsv"|' \
-	  -e 's|new_vocabulary: ".*"|new_vocabulary: "$(DATA_DIR)/data.tokens.txt"|' \
-	  -e 's|output_dir: ".*"|output_dir: "$(OUTPUT_DIR)"|' \
-	  -e 's|logging_dir: ".*"|logging_dir: "$(OUTPUT_DIR)/logs"|' \
-  	  "$<" > "$@"
-
-s2m: $(OUTPUT_DIR)/s2m_config.yaml
+s2m: $(OUTPUT_DIR)/config.yaml
 	wandb offline
 
 # Docker commands (platform-agnostic)
