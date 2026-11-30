@@ -9,6 +9,9 @@ DATA_CSV ?= $(DATA_DIR)/data.csv
 # Default configuration
 CONFIG_FILE ?= signwriting_transcription/config.yaml
 
+# Checkpoint resumption
+RESUME_CHECKPOINT ?=
+
 ifeq ($(firstword $(MAKECMDGOALS)),s2m)
 DATA_DIR := $(PWD)/../S2M/data
 POSES_DIR := $(PWD)/../S2M/poses
@@ -151,29 +154,68 @@ prepare: $(OUTPUT_DIR)/config.yaml validate_transformed_files
 	  --config "$$tmp_config" \
 	  --actors "$(OUTPUT_DIR)/setup/actors_paths.yaml"; \
 	mv -f "$$tmp_config" "$(OUTPUT_DIR)/config.yaml"; \
-	echo "MultiModalHugs setup completed successfully."; \
-	if [ "$${ENABLE_S3_CHECKPOINT_BACKUP:-0}" = "1" ]; then \
-		test -n "$${S3_RUN_URI:-}" || { \
-			echo "ERROR: S3_RUN_URI is missing."; \
-			exit 1; \
-		}; \
-		echo "Uploading setup artifacts to S3..."; \
-		aws s3 sync "$(OUTPUT_DIR)/setup" "$${S3_RUN_URI}/setup" \
-		  --only-show-errors; \
-		aws s3 cp "$(OUTPUT_DIR)/config.yaml" "$${S3_RUN_URI}/config.yaml" \
-		  --only-show-errors; \
-		echo "Setup artifacts successfully uploaded."; \
-	fi
-## Train the model with optional S3 checkpoint backup
+	echo "MultiModalHugs setup completed successfully."
+
+## Prepare and train the model with optional S3 checkpoint backup
 .PHONY: train
 train: prepare
+	$(MAKE) train-prepared \
+	  DATA_DIR="$(DATA_DIR)" \
+	  POSES_DIR="$(POSES_DIR)" \
+	  OUTPUT_DIR="$(OUTPUT_DIR)" \
+	  DATA_CSV="$(DATA_CSV)" \
+	  CONFIG_FILE="$(CONFIG_FILE)"
+
+## Train the model using existing setup artifacts
+.PHONY: train-prepared
+train-prepared:
+	@echo "Validating prepared training artifacts..."
+	@test -s "$(OUTPUT_DIR)/config.yaml" || { \
+		echo "ERROR: Prepared configuration is missing or empty."; \
+		exit 1; \
+	}
+	python signwriting_transcription/validate_setup.py \
+	  --config "$(OUTPUT_DIR)/config.yaml" \
+	  --actors "$(OUTPUT_DIR)/setup/actors_paths.yaml"
 	@echo "Starting training..."
 	python -m signwriting_transcription.train_with_checkpoint_backup \
 	  --task "translation" \
 	  --config_path "$(OUTPUT_DIR)/config.yaml" \
 	  --output_dir "$(OUTPUT_DIR)"
 
-s2m: $(OUTPUT_DIR)/config.yaml
+## Resume training from a restored checkpoint without rebuilding setup artifacts
+.PHONY: resume
+resume:
+	@echo "Validating restored training artifacts..."
+	@test -n "$(RESUME_CHECKPOINT)" || { \
+		echo "ERROR: RESUME_CHECKPOINT is missing."; \
+		exit 1; \
+	}
+	@test -d "$(RESUME_CHECKPOINT)" || { \
+		echo "ERROR: Checkpoint directory does not exist: $(RESUME_CHECKPOINT)"; \
+		exit 1; \
+	}
+	@test -s "$(RESUME_CHECKPOINT)/trainer_state.json" || { \
+		echo "ERROR: Checkpoint trainer state is missing or empty."; \
+		exit 1; \
+	}
+	@test -s "$(OUTPUT_DIR)/config.yaml" || { \
+		echo "ERROR: Restored configuration is missing or empty."; \
+		exit 1; \
+	}
+	python signwriting_transcription/validate_setup.py \
+	  --config "$(OUTPUT_DIR)/config.yaml" \
+	  --actors "$(OUTPUT_DIR)/setup/actors_paths.yaml"
+	@echo "Resuming training from checkpoint: $(RESUME_CHECKPOINT)"
+	python -m signwriting_transcription.train_with_checkpoint_backup \
+	  --task "translation" \
+	  --config_path "$(OUTPUT_DIR)/config.yaml" \
+	  --output_dir "$(OUTPUT_DIR)" \
+	  --resume_from_checkpoint "$(RESUME_CHECKPOINT)" \
+	  --eval_on_start False
+
+# Configure offline experiment tracking without regenerating the configuration.
+s2m:
 	wandb offline
 
 # Docker commands (platform-agnostic)

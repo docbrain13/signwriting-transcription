@@ -40,6 +40,8 @@ training:
   eval_on_start: True                              # Make sure metrics work, by evaluating on start.
   logging_steps: 32                                # Interval (in steps) at which training metrics are logged.
   save_total_limit: 10                             # Maximum number of checkpoints to retain, subject to best checkpoint retention.
+  restore_callback_states_from_checkpoint: True    # Restore stateful callbacks when resuming from a checkpoint.
+  ignore_data_skip: False                          # Skip already processed training batches when resuming.
 
   # Batch size and gradient accumulation.
   # Nominal effective batch size: 16 * 4 = 64.
